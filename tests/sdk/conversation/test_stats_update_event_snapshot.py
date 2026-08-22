@@ -7,6 +7,10 @@ from pydantic import SecretStr
 
 from openhands.sdk import LLM, Agent
 from openhands.sdk.conversation.conversation_stats import ConversationStats
+from openhands.sdk.conversation.provider_usage import (
+    ProviderUsage,
+    ProviderUsageAllocation,
+)
 from openhands.sdk.conversation.state import ConversationState
 from openhands.sdk.event.conversation_state import ConversationStateUpdateEvent
 from openhands.sdk.io import InMemoryFileStore
@@ -98,6 +102,36 @@ def test_stats_update_event_uses_snapshot_not_full_metrics(state):
     assert "accumulated_token_usage" in metrics_data
     assert metrics_data["accumulated_token_usage"]["prompt_tokens"] == 1000
     assert metrics_data["accumulated_token_usage"]["completion_tokens"] == 500
+
+
+def test_stats_update_event_includes_provider_usage_snapshot():
+    stats = ConversationStats(
+        provider_usage={
+            "example": ProviderUsage(
+                provider_id="example",
+                provider_name="Example Gateway",
+                plan="team",
+                allocations=[
+                    ProviderUsageAllocation(
+                        id="requests",
+                        label="Requests",
+                        used_percent=30,
+                        remaining_percent=70,
+                    )
+                ],
+            )
+        }
+    )
+
+    event = ConversationStateUpdateEvent(key="stats", value=stats)
+
+    assert event.value["provider_usage"]["example"]["provider_name"] == (
+        "Example Gateway"
+    )
+    assert (
+        event.value["provider_usage"]["example"]["allocations"][0]["remaining_percent"]
+        == 70
+    )
 
 
 def test_stats_model_dump_preserves_full_history():

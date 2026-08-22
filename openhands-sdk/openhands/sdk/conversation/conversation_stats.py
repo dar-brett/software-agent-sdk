@@ -2,6 +2,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, PrivateAttr, model_serializer
 
+from openhands.sdk.conversation.provider_usage import ProviderUsage
 from openhands.sdk.llm.llm_registry import RegistryEvent
 from openhands.sdk.llm.utils.metrics import Metrics
 from openhands.sdk.logger import get_logger
@@ -16,6 +17,10 @@ class ConversationStats(BaseModel):
     usage_to_metrics: dict[str, Metrics] = Field(
         default_factory=dict,
         description="Active usage metrics tracked by the registry.",
+    )
+    provider_usage: dict[str, ProviderUsage] = Field(
+        default_factory=dict,
+        description="Latest normalized allocation snapshot for each provider.",
     )
 
     _restored_usage_ids: set[str] = PrivateAttr(default_factory=set)

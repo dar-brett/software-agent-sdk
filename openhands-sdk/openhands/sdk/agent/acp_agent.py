@@ -73,6 +73,7 @@ from openhands.sdk.agent.acp_file_credentials import (
     write_secret_file,
 )
 from openhands.sdk.agent.acp_models import ACPModelInfo
+from openhands.sdk.agent.acp_provider_usage import normalize_acp_provider_usage
 from openhands.sdk.agent.acp_tracing import ACPTurnTrace
 from openhands.sdk.agent.base import AgentBase
 from openhands.sdk.context import AgentContext
@@ -126,6 +127,7 @@ if TYPE_CHECKING:
         ConversationTokenCallbackType,
         LocalConversation,
     )
+    from openhands.sdk.conversation.conversation_stats import ConversationStats
     from openhands.sdk.conversation.secret_registry import SecretRegistry
 # Maximum seconds to wait for a UsageUpdate notification after prompt()
 # returns. The ACP server writes UsageUpdate to the wire before the
@@ -1874,6 +1876,7 @@ class ACPAgent(AgentBase):
         session_id: str,
         elapsed: float | None = None,
         usage_update: UsageUpdate | None = None,
+        conversation_stats: ConversationStats | None = None,
     ) -> None:
         """Record cost, token usage, latency, and notify stats callback once.
 
@@ -1935,6 +1938,15 @@ class ACPAgent(AgentBase):
 
         if elapsed is not None:
             self.llm.metrics.add_response_latency(elapsed, session_id)
+
+        if usage_update is not None and conversation_stats is not None:
+            provider_usage = normalize_acp_provider_usage(
+                self._agent_name, usage_update.field_meta
+            )
+            if provider_usage is not None:
+                conversation_stats.provider_usage[provider_usage.provider_id] = (
+                    provider_usage
+                )
 
         if self.llm.telemetry._stats_update_callback is not None:
             try:
@@ -3413,6 +3425,7 @@ class ACPAgent(AgentBase):
             session_id,
             elapsed=elapsed,
             usage_update=usage_update,
+            conversation_stats=state.stats,
         )
 
         # Tool cards were already streamed live from

@@ -3539,7 +3539,9 @@ class TestACPAgentTelemetry:
         assert llms[0] is agent.llm
         assert llms[0].model == "acp-managed"
 
-    def _make_step_fixtures(self, tmp_path, agent=None, usage=None, cost=None):
+    def _make_step_fixtures(
+        self, tmp_path, agent=None, usage=None, cost=None, field_meta=None
+    ):
         """Set up agent + client + executor for step() telemetry tests."""
         if agent is None:
             agent = _make_agent()
@@ -3571,6 +3573,7 @@ class TestACPAgentTelemetry:
                 mock_update.cost = MagicMock()
                 mock_update.cost.amount = cost[0]
                 mock_update.size = cost[1]
+                mock_update.field_meta = field_meta
                 mock_client._turn_usage_updates["test-session"] = mock_update
                 mock_client._context_window_by_session["test-session"] = cost[1]
                 mock_client._context_window = cost[1]
@@ -3629,6 +3632,35 @@ class TestACPAgentTelemetry:
         assert agent.llm.metrics.accumulated_cost == pytest.approx(0.05)
         assert len(agent.llm.metrics.costs) == 1
         assert agent._client._last_cost == pytest.approx(0.05)
+
+    def test_step_records_normalized_provider_usage(self, tmp_path):
+        agent, conversation = self._make_step_fixtures(
+            tmp_path,
+            usage={"input": 100, "output": 50},
+            cost=(0.05, 128000),
+            field_meta={
+                "_codex/rateLimits": [
+                    {
+                        "limitId": "standard",
+                        "limitName": "Standard",
+                        "primary": {
+                            "usedPercent": 30,
+                            "resetsAt": 1_800_000_000,
+                            "windowDurationMins": 300,
+                        },
+                        "planType": "plus",
+                    }
+                ]
+            },
+        )
+        agent._agent_name = "codex-acp"
+
+        agent.step(conversation, on_event=lambda _: None)
+
+        provider_usage = conversation.state.stats.provider_usage["codex"]
+        assert provider_usage.provider_name == "Codex"
+        assert provider_usage.plan == "plus"
+        assert provider_usage.allocations[0].remaining_percent == 70
 
     def test_step_records_incremental_cost(self, tmp_path):
         """Cost tracking is incremental across turns."""
